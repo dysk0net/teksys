@@ -4,4 +4,4 @@
 *.vst3
 *.wav
 build/
-panel.bmp
+*.bmp

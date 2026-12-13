@@ -22,13 +22,14 @@ int decodeWire(int d,float value){
  return n>0&&n<=sourceCount(d)?firstSource(d)+n-1:-1;
 }
 enum { Master=B,Swing,Tempo,Mode,Bank,Compress,Lite,Drums,Light,ReturnA,ReturnB,Release,
-       DriveA,DriveB=DriveA+3,FxA=DriveB+3,FxB=FxA+4,LfoA=FxB+4,LfoB=LfoA+6,Sub=LfoB+6,Detune,Res,Env,Wave,Loop,Kit,Gate,Filter,Attack };
+       DriveA,DriveB=DriveA+3,FxA=DriveB+3,FxB=FxA+4,LfoA=FxB+4,LfoB=LfoA+6,Sub=LfoB+6,Detune,Res,Env,Wave,Loop,Kit,Gate,Filter,Attack,KickMode,KickAttack };
+static_assert(KickMode==252 && KickAttack<GRID);
 const char* names[N]={"Kick","Snare","Clap","Closed hat","Open hat","Low tom","Mid tom","High tom","Crash","Ride","Sample A","Sample B","Rim","Clave","Zap","Shaker","Bassline"};
 const char* labels[]={"Level","Pan","Tune","Decay","Tone","Shape","Drive","Send A","Send B","Route","Mute","Start"};
 const char* globals[]={"Master","Swing","Tempo","Clock","Pattern","Comp 7","Comp 6","Drum mix","Lite mix","FX A out","FX B out","Release",
 "Gain A","Drive A","Mode A","Gain B","Drive B","Mode B","FX A","Param A1","Param A2","Wet A","FX B","Param B1","Param B2","Wet B",
 "Rate 1","Shape 1","Phase 1","Depth 1","Target 1","Sync 1","Rate 2","Shape 2","Phase 2","Depth 2","Target 2","Sync 2",
-"Sub","Detune","Resonance","VCF env","Wave","Hat loop","Metal set","Gate","Filter","Attack"};
+"Sub","Detune","Resonance","VCF env","Wave","Hat loop","Metal set","Gate","Filter","Attack","Kick model","Kick attack"};
 const char* programs[]={"Mono delay","Stereo echo","HP delay","Big reverb","Sat reverb","Stalker","Ripper","Dual pitch"};
 const char* targets[]={"Cutoff","Bass pitch","Hat tone","Kick pitch","Drive A","Drive B","FX A time","FX B time","Pan A","Pan B","Snare tune","Tom tune"};
 int pick(float x,int m){return int(x*m+.5f);}
@@ -38,7 +39,7 @@ int steps(int i){
  if(i>=CABLE)return sourceCount(i-CABLE);
  if(i>=GRID)return (i-GRID)/16%N==16?50:2;
  if(i<B)return i%12==9?2:i%12==10?1:0;
- switch(i){case Mode:case DriveA+2:case DriveB+2:case Wave:return 2;
+ switch(i){case KickMode:case Mode:case DriveA+2:case DriveB+2:case Wave:return 2;
  case Bank:return 3;case FxA:case FxB:return 7;case LfoA+4:case LfoB+4:return 11;
  case Loop:case Filter:case LfoA+5:case LfoB+5:return 1;case Kit:return 9;default:return 0;}
 }
@@ -55,7 +56,7 @@ struct Patch {
  if(i>0&&i<16)v[8]=i==2?.37:.12;
  if(i==10||i==12||i==14||i==16)v[7]=.26;
  }
- p[6]=.32;p[16*12+4]=.32;p[16*12+6]=.29;
+ p[KickMode]=1;p[KickAttack]=.73;p[6]=.32;p[16*12+4]=.32;p[16*12+6]=.29;
  float g[]={.72,.08,.46,0,0,.36,.26,.84,.78,.55,.58,.45,
  .36,.5,0,.31,.48,.5,1.f/7,.35,.49,1,3.f/7,.62,.64,1,
  .38,.1,.25,.24,0,1,.5,.32,.5,.15,2.f/11,1,.34,.22,.43,.55,0,0,0,.62,0,.015};
@@ -109,17 +110,20 @@ struct Effect {
  }if(++pos==int(d[0].size()))pos=0;
  }
 };
+#include "kick.h"
 struct Voice{
  double age=10,phase=0,second=0,cursor=0;
  float vel=0,last=0,fade=0,lo=0,bp=0,hp=0,note=0,gate=0;
 };
 struct Engine {
+ KickVoice bd;
  Patch patch;float* p=patch.p;Voice v[N];Clip clips[16];Effect fx[2];
  double sr=48000,beat=0,tempo=132,lphase[2]={};long long prev=-999;
  float comp[2]={},cv[12]={},rnd[2]={},dc[2]={};unsigned seed=12345;unsigned tick=0;int playing=-1;
  float noise(){seed=1664525*seed+1013904223;return (seed>>8)*(1.f/8388608)-1;}
  void setup(double rate){sr=rate;for(auto &f:fx)f.setup(int(sr));for(auto &z:v)z=Voice{};beat=0;prev=-999;playing=-1;configure();tick=0;fill(signal,signal+OUTPUTS,0.f);}
  void hit(int i,float velocity,int note=29,float gate=0){
+ if(i==0)bd.reset();
  if(i==3)v[4].age=10;
  auto &z=v[i];float old=z.last;z=Voice{};z.fade=old;z.age=0;z.vel=velocity;z.note=note;z.gate=gate;
  if(i<16&&clips[i])z.cursor=p[i*12+11]*clips[i]->data.size();
@@ -185,6 +189,12 @@ struct Engine {
  x=z.lo*exp(-t/((i==3?.04:i==4?.23:.78)*dec))*min(1.,t/(.0001+shape*shape*.01));
  }
  z.cursor+=r*s.rate/sr;
+ }else if(i==0&&pick(p[KickMode],2)>0){
+ double y=bd.sample(t,sr,r,clip(q[3]+offset[DECAY]),q[4],shape,p[KickAttack],
+                    clip(q[6]+offset[TONE]),z.vel,pick(p[KickMode],2)==2);
+ double cross=min(1.,t/.00042);
+ z.last=y*z.vel*cross+z.fade*(1-cross);
+ return z.last;
  }else if(i==0){
  x=osc(48+(50+260*shape)*exp(-t/(.009+.034*tone)) + 1050*exp(-t*1400))*exp(-t/(.165*dec));
  x+=high*tone*1.6*exp(-t*530);

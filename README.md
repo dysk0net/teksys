@@ -1,4 +1,4 @@
-# TekSys 0.3.0 by byte
+# TekSys 0.4.0 by byte
 
 A Windows x64 VST3 drum instrument and monophonic bass sequencer. This is an independent first prototype inspired by the two-row layout and signal flow of the [Techno System](https://www.ericasynths.lv/techno-system/). It uses original graphics and DSP. It contains no manufacturer's firmware, samples, logos, or panel artwork. No affiliation or endorsement is implied.
 
@@ -14,6 +14,21 @@ In TekSys-Patch-AB.wav, the same two bars play twice at 128 BPM. The example cab
 4. Try **RUN** for the internal clock and drag the BPM vertically. The DAW must still process the track. **MIDI** stops internal sequencing and leaves the pads and MIDI input active. Let tails decay after switching.
 5. To compare the sound, solo the track and alternate the four pattern buttons. Changes take effect at the next step. All patterns share the same kit.
 
+## Kick II
+
+New instances open on Hard. Click the button next to Hit to cycle through Classic, Punch and Hard. Right-click cycles backwards. A WAV assigned to Kick overrides the synth. Right-click Replace WAV to return to synthesis.
+
+- **Classic** recalls the earlier kick sound. Projects saved by versions 0.1 through 0.3 load in this mode. Switch the kick to Hard to hear the revised sound in an existing track.
+- **Punch** has a more pronounced attack relative to its tail. Try this when there is a lot of bass between kicks.
+- **Hard** adds a stronger pitch dive, more harmonic drive and a heavier sustained body. Try it with the default settings before adding Dual Drive.
+
+On Punch and Hard, Pitch sets the final note (48 Hz at centre). Sweep sets how long the pitch drop takes. Depth sets its size. Attack sets the beater sound, Decay controls the length of the low end and Drive changes saturation. Accents affect the attack as well as volume. The third left socket on the kick controls Drive in these modes. It controls Tone in Classic. The kick level is on Drum Mix and the selected voice strip.
+
+**TekSys-Kick-Comparison.wav** plays one 120 BPM bar per model. At 0, 2 and 4 seconds you hear Classic, Punch and Hard solo. At 6, 8 and 10 seconds the same order repeats with pattern A. The three solo bars are matched for RMS level, and the three full-mix bars are matched separately. This is a comparison of the plug-in modes. No hardware recording was used.
+
+Save a copy of older sessions before upgrading. Versions before 0.4 cannot read the new state header.
+
+
 ## Patch cords
 
 Everything is on one rack. Connect the sockets below the voices and above the mixers, processors and sequencer while playing. Switching patterns leaves the patch intact. Hover over any jack to see its name in the bottom strip. On smaller displays the rack scales down. Hosts that support resizing can change its size.
@@ -24,9 +39,9 @@ Each voice has three pairs of sockets. Read from left to right, starting at the 
 | --- | --- | --- |
 | 1 | Trigger | Accent |
 | 2 | Pitch CV | Decay CV |
-| 3 | Tone CV (bass cutoff) | Audio out |
+| 3 | Tone CV (bass cutoff, Punch/Hard kick drive) | Audio out |
 
-Sample A/B, each tom, each hat and each cymbal have independent sockets. Rim, clave, zap and shaker sit above the output and stereo controls. The four modulation sockets under each pair of LFO controls are labelled across the module. The two rows of sequencer outputs are triggers and accents. The 0.2 cable and sound parameters are unchanged.
+Sample A/B, each tom, each hat and each cymbal have independent sockets. Rim, clave, zap and shaker sit above the output and stereo controls. The four modulation sockets under each pair of LFO controls are labelled across the module. The two rows of sequencer outputs are triggers and accents. The cable layout is unchanged.
 
 ![Patch bay with four cords](patch.png)
 
@@ -69,4 +84,4 @@ Run `bash build.sh` from an MSYS2 MINGW64 shell with mingw-w64-x86_64-gcc instal
 - engine.h contains the reusable sequencer and DSP.
 - abi.h and plugin.cpp provide Windows VST3 interfaces and project state.
 - panel.h and patchbay.h contain the Win32 editor and WAV reader.
-- smoke.cpp and render.cpp exercise the binary and engine respectively.
+- smoke.cpp, kicktest.cpp and render.cpp exercise the binary and engine respectively.

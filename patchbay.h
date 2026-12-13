@@ -45,6 +45,7 @@
  auto old=SelectObject(dc,pen);PolyBezier(dc,pts,4);SelectObject(dc,old);DeleteObject(pen);}
  }
  void patchPaint(){
+ bool modern=u->get(KickMode)>.24&&!atomic_load(&u->samples[0]);
  int total=0;bool used[OUTPUTS]={};
  for(int d=0;d<INPUTS;d++){int s=source(d);if(s>=0){total++;used[s]=true;}}
  // Each six-jack block has the same three rows: events, CV, tone / output.
@@ -52,7 +53,7 @@
  const char* labels[]={"Trigger","Accent","Pitch","Decay","Tone","Audio out"};
  for(int k=0;k<6;k++){
  int j=k==5?INPUTS+SOUND+i:k*N+i;
- jacks[j]={x+(k%2?11:-11),y+(k/2)*23,string(names[i])+" "+(i==16&&k==4?"Cutoff":labels[k])};
+ jacks[j]={x+(k%2?11:-11),y+(k/2)*23,string(names[i])+" "+(i==16&&k==4?"Cutoff":i==0&&k==4&&modern?"Drive":labels[k])};
  }};
  int edges[]={9,157,351,470,589,748,819,931,1043,1194};
  for(int i=0;i<9;i++)box(edges[i],300,edges[i+1]-edges[i]-3,88,RGB(26,33,40));
@@ -64,7 +65,7 @@
  txt(279,311+r*23,64,22,array<string,3>{"Accent","Decay","Audio out"}[r],colorOf(r==2?INPUTS+SOUND:N+2*r*N));
  }
  for(int x:{409,528})for(int r=0;r<3;r++){
- txt(x-57,311+r*23,33,22,array<string,3>{"Trig","Pitch","Tone"}[r],muted);
+ txt(x-57,311+r*23,33,22,array<string,3>{"Trig","Pitch",x==409&&modern?"Drive":"Tone"}[r],muted);
  txt(x+24,311+r*23,31,22,array<string,3>{"Acc","Dec","Out"}[r],muted);}
  const char*mod[]={"LFO 1","Phase 1","LFO 2","Phase 2","Kick env","Bass env","Note CV","Gate"};
  for(int i=0;i<8;i++){

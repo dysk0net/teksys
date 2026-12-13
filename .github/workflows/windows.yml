@@ -24,6 +24,7 @@ jobs:
           path: |
             TekSys.vst3
             TekSys-demo.wav
+            TekSys-Kick-Comparison.wav
             TekSys-Patch-AB.wav
             panel.png
             patch.png

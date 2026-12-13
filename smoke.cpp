@@ -19,6 +19,7 @@ int main(){
  Component*u=nullptr;assert(!f->make(&c.item.uid,&component,(void**)&u));assert(!u->init(nullptr));
  Processor*p=nullptr;Editor*g=nullptr;assert(!u->query(&processor,(void**)&p));assert(!u->query(&editor,(void**)&g));
  Bus b{};assert(!u->info(0,1,0,b)&&b.n==2);assert(!u->info(1,0,0,b)&&b.n==16);
+ assert(g->get(KickMode)==1);
  Memory state;assert(!u->save(&state));g->set(0,0);assert(!u->restore(&state)&&g->get(0)>.8);
  Param par{};for(int i=0;i<g->sizeParams();i++)assert(!g->describe(i,par)&&par.key==unsigned(i));
  Setup s{0,0,512,48000};assert(!p->setup(s));u->active(1);p->start(1);
@@ -65,9 +66,15 @@ int main(){
  assert(g->get(INSERT)==0);assert(!u->restore(&cords));assert(wire(AUDIO)==SOUND&&g->get(INSERT)==1);
  // Simulate a v0.1 project by removing the new parameter block.
  state.pos=0;state.b[0]=1;state.b.erase(state.b.begin()+4+4*CABLE,state.b.begin()+4+4*COUNT);
- assert(!u->restore(&state));for(int i=0;i<INPUTS;i++)assert(wire(i)==-1);
+ assert(!u->restore(&state)&&g->get(KickMode)==0);for(int i=0;i<INPUTS;i++)assert(wire(i)==-1);
  assert(g->get(GRID)==1);
  draw();
+ click(428,96);assert(g->get(KickMode)==.5);draw();
+ click(428,96);assert(g->get(KickMode)==1);draw();
+ auto oldAttack=g->get(KickAttack);
+ SendMessage(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(439,265));
+ SendMessage(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(439,248));
+ SendMessage(child,WM_LBUTTONUP,0,MAKELPARAM(439,248));assert(g->get(KickAttack)>oldAttack);
  RECT small={0,0,900,654};assert(!view->constraint(&small)&&small.bottom==654);
  assert(!view->resize(&small));draw();click(315,276);click(532,323);assert(wire(AUDIO)==SOUND);
  click(768,402);assert(g->get(GRID)==0);

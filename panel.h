@@ -37,7 +37,7 @@ struct Panel final:View{
  I platform(const char*s)override{return !s||strcmp(s,"HWND")?1:0;}
  I attach(void*parent,const char*s)override{
  if(platform(s)||!parent||win)return 1;
- WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.lpszClassName=L"TekSys_Rack_0_3";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.style=CS_DBLCLKS;
+ WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.lpszClassName=L"TekSys_Rack_0_4";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.style=CS_DBLCLKS;
  RegisterClassW(&wc);
  win=CreateWindowExW(0,wc.lpszClassName,L"TekSys",WS_VISIBLE|WS_CHILD,0,0,vw,vh,(HWND)parent,nullptr,instance,this);
  if(win)SetTimer(win,1,48,nullptr);return !win;}
@@ -98,9 +98,13 @@ struct Panel final:View{
  const char*bl[]={"Tune","Sub","Detune","Cutoff","Res","Env","Attack","Decay","Drive"};
  for(int i=0;i<9;i++)knob(190+62*(i%3),y+51+54*(i/3),bass[i],bl[i],orange);
  choose(164,y+207,61,16,"Bass");btn(230,y+207,66,23,label(Wave,u->get(Wave)),Wave);btn(301,y+207,39,23,label(Filter,u->get(Filter)),Filter);
+ bool kickWav=bool(atomic_load(&u->samples[0]));
+ bool modern=!kickWav&&u->get(KickMode)>.24;
  auto duo=[&](int x,int w,string s,int i){
- module(x,y,w,s,orange);choose(x+9,y+31,w-21,i,"Hit");
- for(int j=0;j<6;j++)knob(x+w/4-1+j%2*w/2,y+84+j/2*63,i*12+(j==5?0:j+2),array<string,6>{"Tune","Decay","Tone",i?"Snap":"Bend","Drive","Level"}[j],orange);};
+ module(x,y,w,s,orange);
+ if(i||kickWav)choose(x+9,y+31,w-21,i,kickWav&&!i?"Hit WAV":"Hit");
+ else{choose(x+6,y+31,40,0,"Hit");btn(x+50,y+31,61,23,label(KickMode,u->get(KickMode)),KickMode,key);}
+ for(int j=0;j<6;j++)knob(x+w/4-1+j%2*w/2,y+84+j/2*63,!i&&modern&&j==5?KickAttack:i*12+(j==5?0:j+2),array<string,6>{!i&&modern?"Pitch":"Tune","Decay",!i&&modern?"Sweep":"Tone",i?"Snap":modern?"Depth":"Bend","Drive",!i&&modern?"Attack":"Level"}[j],orange);};
  duo(351,119,"KICK II",0);duo(470,119,"SNARE",1);
  module(589,y,159,"TOMS",orange);
  for(int i=0;i<3;i++){int x=595+51*i;choose(x,y+31,45,5+i,array<string,3>{"Low","Mid","High"}[i]);
@@ -150,7 +154,7 @@ struct Panel final:View{
  txt(16,751,125,28,names[selected],orange,2);btn(27,789,101,28,"Audition",-1,key,100+selected);
  int t=selected*12;
  for(int i=0;i<9;i++){
- string s=labels[i];if(selected==0&&i==5)s="Bend";if(selected==1&&i==5)s="Snap";if(selected==2&&i==5)s="Spread";if(selected==16&&i==4)s="Cutoff";if(selected==16&&i==5)s="Env time";
+ string s=labels[i];if(selected==0&&i==5)s=modern?"Depth":"Bend";if(selected==0&&modern&&i==4)s="Sweep";if(selected==0&&modern&&i==2)s="Pitch";if(selected==1&&i==5)s="Snap";if(selected==2&&i==5)s="Spread";if(selected==16&&i==4)s="Cutoff";if(selected==16&&i==5)s="Env time";
  if(selected<16&&atomic_load(&u->samples[selected])&&i==5)s="Attack";
  knob(184+i*91,780,t+i,s,i>=7?gold:ice,21);}
  txt(974,752,97,20,"ROUTE",muted);btn(974,779,97,33,label(t+9,u->get(t+9)),t+9);
