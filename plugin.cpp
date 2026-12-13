@@ -135,7 +135,7 @@ struct Catalog final:Factory {
  I company(Company*c)override{if(!c)return 1;*c={"byte","https://github.com/dysk0net/teksys","",0};return 0;}
  I count()override{return 1;}
  I describe(I i,Class*c)override{if(i||!c)return 1;*c={cid,0x7fffffff,"Audio Module Class","TekSys"};return 0;}
- I describe2(I i,Class2*c)override{if(!c||describe(i,&c->item))return 1;c->flags=0;strcpy(c->sub,"Instrument|Drum|Synth");strcpy(c->vendor,"byte");strcpy(c->version,"0.2.0");strcpy(c->sdk,"VST 3.7");return 0;}
+ I describe2(I i,Class2*c)override{if(!c||describe(i,&c->item))return 1;c->flags=0;strcpy(c->sub,"Instrument|Drum|Synth");strcpy(c->vendor,"byte");strcpy(c->version,"0.3.0");strcpy(c->sdk,"VST 3.7");return 0;}
  I make(ID c,ID a,void**o)override{if(!o)return E_POINTER;*o=nullptr;if(!eq(c,cid))return E_NOINTERFACE;auto u=new Unit;auto r=u->query(a,o);u->drop();return r;}
 };
 static Catalog catalog;

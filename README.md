@@ -1,4 +1,4 @@
-# TekSys 0.2.0 by byte
+# TekSys 0.3.0 by byte
 
 A Windows x64 VST3 drum instrument and monophonic bass sequencer. This is an independent first prototype inspired by the two-row layout and signal flow of the [Techno System](https://www.ericasynths.lv/techno-system/). It uses original graphics and DSP. It contains no manufacturer's firmware, samples, logos, or panel artwork. No affiliation or endorsement is implied.
 
@@ -16,13 +16,23 @@ In TekSys-Patch-AB.wav, the same two bars play twice at 128 BPM. The example cab
 
 ## Patch cords
 
-Select **PATCH** next to the TekSys logo. Use **RACK** to go back. Cords keep working when you return to the knobs. Switching patterns leaves the patch intact.
+Everything is on one rack. Connect the sockets below the voices and above the mixers, processors and sequencer while playing. Switching patterns leaves the patch intact. Hover over any jack to see its name in the bottom strip. On smaller displays the rack scales down. Hosts that support resizing can change its size.
+ 
+Each voice has three pairs of sockets. Read from left to right, starting at the top.
+
+| Row | Left | Right |
+| --- | --- | --- |
+| 1 | Trigger | Accent |
+| 2 | Pitch CV | Decay CV |
+| 3 | Tone CV (bass cutoff) | Audio out |
+
+Sample A/B, each tom, each hat and each cymbal have independent sockets. Rim, clave, zap and shaker sit above the output and stereo controls. The four modulation sockets under each pair of LFO controls are labelled across the module. The two rows of sequencer outputs are triggers and accents. The 0.2 cable and sound parameters are unchanged.
 
 ![Patch bay with four cords](patch.png)
 
-1. Press **Example** on an empty patch bay. Kick audio feeds Drive A, Drive A feeds FX A, LFO 1 sweeps the bass cutoff and the snare pattern triggers the low tom. Play pattern A and listen to the extra percussion. Try changing the drive gain and delay time on the rack.
+1. Press **Example** on an rack with no cables. Kick audio feeds Drive A, Drive A feeds FX A, LFO 1 sweeps the bass cutoff and the snare pattern triggers the low tom. Play pattern A and listen to the extra percussion. Try changing the drive gain and delay time on the rack.
 2. Drag a filled output to a compatible input, or click the two endpoints in either order. One source can feed several inputs. Each input takes one cable. Repatching replaces its old cable. Click empty space to cancel.
-3. Select a connected input to see the endpoints. For CV and audio, drag the bottom knob to set the cable amount from -100% through zero to +100%. Negative values invert the signal. Use **Trace** to show the selected or hovered connection in a crowded patch. **Show all** brings the rest back.
+3. Select a connected input to see the endpoints. For CV and audio, drag **Depth** vertically at the bottom to set the cable amount from -100% through zero to +100%. Negative values invert the signal. Use **Trace** to show the selected or hovered connection in a crowded patch. **Show all** brings the rest back.
 4. Right-click an input or choose **Unplug** to return to its normal routing. **Clear cords** asks before resetting the whole patch.
 
 **Gold and violet** carry sequencer triggers and accents. Either type can replace a voice's default trigger or accent. These are step events. MIDI and manual audition still trigger voices directly. Patching the bass trigger to a different lane uses the current bass step's pitch, or F1 on an empty step.
@@ -50,7 +60,7 @@ The 95 inputs and 56 outputs are typed. Unrestricted feedback, FX return repatch
 
 The rack follows the reference module order using a new visual design. The line-output hardware is represented by a stereo master with soft limiting. There are no separate physical LINK outputs, individual DAW stems, song chaining, full sample slicing, circuit models, original FV-1 programs or factory samples. The ten metal settings change synthesized resonances. The hats and cymbals are synthetic unless replaced with your own recordings. The open-hat loop repeats a section of the generated metallic component or the loaded waveform. The detune voice uses a second oscillator. No measured comparison with physical hardware has been made.
 
-This unsigned prototype uses a fixed 1200 x 686 editor and a compact implementation of the Windows VST3 interfaces. Automation is evaluated at block boundaries. Tests use a custom Windows host and an offline renderer. Independent DAW compatibility, extended real-time performance and hardware sound matching remain unverified.
+This unsigned prototype uses a scalable 1200 x 872 editor and a compact implementation of the Windows VST3 interfaces. Automation is evaluated at block boundaries. Tests use a custom Windows host and an offline renderer. Independent DAW compatibility, extended real-time performance and hardware sound matching remain unverified.
 
 ## Build
 
