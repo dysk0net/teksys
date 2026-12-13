@@ -8,7 +8,19 @@
 #include <memory>
 #include <vector>
 using namespace std;
-constexpr int N=17, B=204, GRID=256, COUNT=GRID+4*N*16;
+constexpr int N=17, B=204, GRID=256, CABLE=GRID+4*N*16;
+// Each inlet stores one source and an independent bipolar attenuator.
+// Signal paths are feed-forward. Drive returns can feed the mixer or FX.
+constexpr int PITCH=34,DECAY=51,TONE=68,PROCESS=85,AUDIO=89,INPUTS=95,
+              AMOUNT=CABLE+INPUTS,INSERT=AMOUNT+INPUTS,COUNT=INSERT+19;
+constexpr int MODOUT=29,SOUND=37,OUTPUTS=56;
+int firstSource(int d){return d<PITCH?0:d<AUDIO?MODOUT:SOUND;}
+int sourceCount(int d){return d<PITCH?MODOUT:d<AUDIO?8:d<AUDIO+2?17:19;}
+float connection(int d,int src){return float(src-firstSource(d)+1)/sourceCount(d);}
+int decodeWire(int d,float value){
+ int n=int(value*sourceCount(d)+.5f);
+ return n>0&&n<=sourceCount(d)?firstSource(d)+n-1:-1;
+}
 enum { Master=B,Swing,Tempo,Mode,Bank,Compress,Lite,Drums,Light,ReturnA,ReturnB,Release,
        DriveA,DriveB=DriveA+3,FxA=DriveB+3,FxB=FxA+4,LfoA=FxB+4,LfoB=LfoA+6,Sub=LfoB+6,Detune,Res,Env,Wave,Loop,Kit,Gate,Filter,Attack };
 const char* names[N]={"Kick","Snare","Clap","Closed hat","Open hat","Low tom","Mid tom","High tom","Crash","Ride","Sample A","Sample B","Rim","Clave","Zap","Shaker","Bassline"};
@@ -21,6 +33,9 @@ const char* programs[]={"Mono delay","Stereo echo","HP delay","Big reverb","Sat 
 const char* targets[]={"Cutoff","Bass pitch","Hat tone","Kick pitch","Drive A","Drive B","FX A time","FX B time","Pan A","Pan B","Snare tune","Tom tune"};
 int pick(float x,int m){return int(x*m+.5f);}
 int steps(int i){
+ if(i>=INSERT)return 1;
+ if(i>=AMOUNT)return 0;
+ if(i>=CABLE)return sourceCount(i-CABLE);
  if(i>=GRID)return (i-GRID)/16%N==16?50:2;
  if(i<B)return i%12==9?2:i%12==10?1:0;
  switch(i){case Mode:case DriveA+2:case DriveB+2:case Wave:return 2;
@@ -31,6 +46,7 @@ int cell(int b,int i,int s){return GRID+(b*N+i)*16+s;}
 struct Patch {
  float p[COUNT]={};
  Patch(){
+ fill(p+AMOUNT,p+INSERT,.85f);
  float levels[]={.86,.58,.42,.36,.36,.57,.51,.48,.34,.32,.42,.41,.42,.37,.44,.33,.61};
  for(int i=0;i<N;i++){
  float q[]={levels[i],.5f,.5f,.48f,.52f,.48f,.12f,0,0,0,0,0};
@@ -102,11 +118,37 @@ struct Engine {
  double sr=48000,beat=0,tempo=132,lphase[2]={};long long prev=-999;
  float comp[2]={},cv[12]={},rnd[2]={},dc[2]={};unsigned seed=12345;unsigned tick=0;int playing=-1;
  float noise(){seed=1664525*seed+1013904223;return (seed>>8)*(1.f/8388608)-1;}
- void setup(double rate){sr=rate;for(auto &f:fx)f.setup(int(sr));for(auto &z:v)z=Voice{};beat=0;prev=-999;playing=-1;}
+ void setup(double rate){sr=rate;for(auto &f:fx)f.setup(int(sr));for(auto &z:v)z=Voice{};beat=0;prev=-999;playing=-1;configure();tick=0;fill(signal,signal+OUTPUTS,0.f);}
  void hit(int i,float velocity,int note=29,float gate=0){
  if(i==3)v[4].age=10;
  auto &z=v[i];float old=z.last;z=Voice{};z.fade=old;z.age=0;z.vel=velocity;z.note=note;z.gate=gate;
  if(i<16&&clips[i])z.cursor=p[i*12+11]*clips[i]->data.size();
+ }
+ float signal[OUTPUTS]={},offset[AUDIO]={};
+ int wire[INPUTS];float amount[INPUTS];bool inserted[19]={};
+ void configure(){
+ fill(inserted,inserted+19,false);
+ for(int d=0;d<INPUTS;d++){
+ wire[d]=decodeWire(d,p[CABLE+d]);amount[d]=2*p[AMOUNT+d]-1;
+ if(d>=AUDIO&&wire[d]>=SOUND)inserted[wire[d]-SOUND]=p[INSERT+wire[d]-SOUND]>.5;
+ }
+ }
+ float readJack(int d)const{return wire[d]<0?0:signal[wire[d]]*amount[d];}
+ void sequence(int b,int s){
+ int notes[N];
+ for(int i=0;i<N;i++){
+ int n=notes[i]=pick(p[cell(b,i,s)],i==16?50:2);
+ signal[i]=n?1:0;
+ if(i<12)signal[N+i]=n==2?1:0;
+ }
+ if(notes[16])signal[MODOUT+6]=((notes[16]-1)%25-12)/12.f;
+ signal[MODOUT+7]=notes[16]?1:0;
+ for(int i=0;i<N;i++){
+ int n=notes[i];
+ bool trigger=wire[i]<0?n!=0:signal[wire[i]]>0;
+ bool accent=wire[N+i]<0?(i==16?n>25:n==2):signal[wire[N+i]]>0;
+ if(trigger)hit(i,accent?1:.71,n?24+(n-1)%25:29,(.15+1.75*p[Gate])*15/tempo);
+ }
  }
  void mod(){
  fill(cv,cv+12,0);
@@ -115,14 +157,20 @@ struct Engine {
  double f=q[5]>.5?tempo/60*exp2(round(q[0]*8)-5):.03*exp2(q[0]*9);
  auto &a=lphase[i];a+=32*f/sr;if(a>=1){a-=1;rnd[i]=noise();}
  auto l=[&](double x){float s=q[1]*3,t=wave(x),r=2*(x-floor(x))-1;return s<1?t+(r-t)*s:s<2?r+((r>0?1:-1)-r)*(s-1):(r>0?1:-1)*(3-s)+rnd[i]*(s-2);};
+ signal[MODOUT+2*i]=l(a);signal[MODOUT+2*i+1]=l(a+q[2]);
  cv[pick(q[4],11)]+=l(a)*q[3]*.5;cv[8+i]+=l(a+q[2])*q[3]*.4;
- }}
+ }
+ signal[MODOUT+4]=v[0].vel*exp(-v[0].age/.13);
+ signal[MODOUT+5]=v[16].vel*exp(-v[16].age/.17);
+ for(int d=PITCH;d<AUDIO;d++)offset[d]=.5f*readJack(d);
+ for(int i=0;i<4;i++)if(wire[PROCESS+i]>=0)cv[4+i]=offset[PROCESS+i];
+ }
  float voice(int i){
  auto &z=v[i];auto q=p+12*i;double t=z.age;
- if(t>=8||z.vel==0||(t>2.5&&i!=8&&i!=9&&i!=16&&!clips[i]&&q[3]<.65)){z.last=abs(z.last)<1e-10?0:z.last*.99f;return z.last;}
+ if(t>=8||z.vel==0||(t>2.5&&i!=8&&i!=9&&i!=16&&!clips[i]&&q[3]+offset[DECAY+i]<.65)){z.last=abs(z.last)<1e-10?0:z.last*.99f;return z.last;}
  z.age+=1/sr;
- float tune=q[2]-.5+(i==0?cv[3]:i==1?cv[10]:i>=5&&i<=7?cv[11]:0);
- double r=exp2(2*tune),dec=.15+3.4*q[3]*q[3],tone=clip(q[4]+((i==3||i==4)?cv[2]:0)),shape=q[5],x=0;
+ float tune=q[2]-.5+(wire[PITCH+i]>=0?offset[PITCH+i]:(i==0?cv[3]:i==1?cv[10]:i>=5&&i<=7?cv[11]:0));
+ double r=exp2(2*tune),dec=.15+3.4*pow(clip(q[3]+offset[DECAY+i]),2),tone=clip(q[4]+(wire[TONE+i]>=0?offset[TONE+i]:(i==3||i==4)?cv[2]:0)),shape=q[5],x=0;
  float n=noise();z.hp+=(n-z.hp)*min(.95,(.86-.71*tone)*48000/sr);float high=n-z.hp;
  auto osc=[&](double hz){z.phase+=hz*r/sr;return wave(z.phase);};
  if(i<16&&clips[i]){
@@ -144,7 +192,7 @@ struct Engine {
  x=(osc(180+95*exp(-t*230))+.49*wave(z.phase*1.85))*exp(-t/(.057*dec))*(1-.62*shape);
  x+=(high*1.6+n*.28)*(.34+shape)*exp(-t/(.11*dec));
  }else if(i==2||i==15){
- float k=min(.85,2*sin(3.14159*(i==2?800+1350*tone:4700)*r/sr));
+ float k=min(.85,2*sin(3.14159*(i==2?800+1350*tone:2800+3800*tone)*r/sr));
  z.lo+=k*z.bp;z.bp+=k*(n-z.lo-.62*z.bp);
  x=z.bp*(i==2?((t<.035?exp(-fmod(t,.008+.005*shape)*275):0)+.54*exp(-t/(.105*dec))):exp(-t/(.038*dec)));
  }else if(i==3||i==4||i==8||i==9){
@@ -157,7 +205,7 @@ struct Engine {
  }else if(i>=5&&i<=7){
  x=(osc((88+39*(i-5))*(1+shape*.55*exp(-t*52)))+.23*wave(1.56*z.phase)*exp(-t*15)+high*tone*exp(-t*130))*exp(-t/(.14*dec));
  }else if(i==16){
- double hz=min(.38*sr,440*exp2((z.note-69)/12.+cv[1])*r);z.phase+=hz/sr;z.second+=hz*(1+.018*p[Detune])/sr;
+ double hz=min(.38*sr,440*exp2((z.note-69)/12.+(wire[PITCH+i]>=0?0:cv[1]))*r);z.phase+=hz/sr;z.second+=hz*(1+.018*p[Detune])/sr;
  auto vo=[&](double a){
  a-=floor(a);int m=pick(p[Wave],2);double inc=hz/sr;
  auto blep=[&](double t){if(t<inc){t/=inc;return t+t-t*t-1;}
@@ -166,7 +214,7 @@ struct Engine {
  if(m==1)return (a<.5?1.:-1.)+blep(a)-blep(a<.5?a+.5:a-.5);
  return 4*abs(a-.5)-1;};
  double raw=vo(z.phase)+p[Detune]*vo(z.second)+(wave(z.phase*.5)>0?1:-1)*p[Sub];
- double freq=65*exp2(6.9*clip(tone+cv[0])+4.5*p[Env]*exp(-t/(.02+.22*shape))*z.vel);
+ double freq=65*exp2(6.9*clip(tone+(wire[TONE+i]>=0?0:cv[0]))+4.5*p[Env]*exp(-t/(.02+.22*shape))*z.vel);
  double g=tan(3.14159*min(.39,freq/sr)),k=2-1.92*p[Res];
  double b=(z.bp+g*(raw-z.lo))/(1+g*(g+k)),l=z.lo+g*b;
  z.bp=2*b-z.bp;z.lo=2*l-z.lo;
@@ -180,17 +228,18 @@ struct Engine {
  return z.last;
  }
  void frame(float &left,float &right,bool run){
- if(!(tick++&31))mod();
+
  if(run){
  double a=beat*4+1e-9;long long u=(long long)floor(a);if((u&1)&&a-u<p[Swing]*.45)--u;
  if(u!=prev){prev=u;playing=int(u&15);int b=pick(p[Bank],3);
- for(int i=0;i<N;i++){int n=pick(p[cell(b,i,playing)],i==16?50:2);
- if(n)hit(i,(i==16?n>25:n==2)?1:.71,24+(n-1)%25,(.15+1.75*p[Gate])*15/tempo);}
+ sequence(b,playing);
  }beat+=tempo/(60*sr);
- }else{playing=-1;prev=-999;beat=0;}
+ }else{playing=-1;prev=-999;beat=0;signal[MODOUT+7]=0;}
+ if(v[16].age>=v[16].gate)signal[MODOUT+7]=0;
+ if(!(tick++&31))mod();
  float buses[4][2]={},send[2]={};
  for(int i=0;i<N;i++){
- auto q=p+12*i;float x=voice(i)*q[0];if(q[10]>.5)continue;
+ auto q=p+12*i;float x=voice(i)*q[0];signal[SOUND+i]=q[10]>.5?0:x;if(q[10]>.5||inserted[i])continue;
  int route=pick(q[9],2);
  if(route){int j=route==1?DriveA:DriveB;float h=x*(1+12*p[j]),amt=clip(p[j+1]+cv[route+3]);
  int m=pick(p[j+2],2);float wet=m==0?tanh(h):m==1?clamp(h,-1.f,1.f):wave(h*.22);
@@ -199,6 +248,20 @@ struct Engine {
  int group=i<7?0:i<13?1:i<16?2:3;
  buses[group][0]+=x*sqrt(1-pan);buses[group][1]+=x*sqrt(pan);
  send[0]+=x*q[7];send[1]+=x*q[8];
+ }
+ // Audio cords tap the signal before the normal path. Insert mode suppresses that path.
+ for(int k=0;k<2;k++){
+ int j=k?DriveB:DriveA;
+ float x=readJack(AUDIO+k),h=x*(1+12*p[j]);
+ int m=pick(p[j+2],2);
+ float wet=m==0?tanh(h):m==1?clamp(h,-1.f,1.f):wave(h*.22);
+ float y=signal[SOUND+N+k]=x+(wet-x)*clip(p[j+1]+cv[4+k]);
+ if(!inserted[N+k]){buses[2][0]+=.7071f*y;buses[2][1]+=.7071f*y;}
+ }
+ for(int k=0;k<2;k++){
+ send[k]+=readJack(AUDIO+2+k);
+ float x=.7071f*readJack(AUDIO+4+k);
+ buses[k][0]+=x;buses[k][1]+=x;
  }
  float out[2]={};
  for(int g=0;g<4;g++){

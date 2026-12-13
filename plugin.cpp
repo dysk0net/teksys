@@ -16,6 +16,9 @@ static string label(int i,float x){
  if(i==LfoA+4||i==LfoB+4)return targets[k];
  if(i==LfoA+5||i==LfoB+5)return k?"Sync":"Free";
  if(i<B&&i%12==9)return array<string,3>{"Clean","Drive A","Drive B"}[k];
+ if(i>=INSERT)return k?"Insert":"Parallel";
+ if(i>=AMOUNT){sprintf(b,"%+.0f%%",200*x-100);return b;}
+ if(i>=CABLE)return k?"Source "+to_string(decodeWire(i-CABLE,x)+1):"Normal";
  if(i>=GRID&&m==50){
  if(!k)return "-";
  const char*n[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
@@ -29,6 +32,9 @@ static string label(int i,float x){
  return b;
 }
 string title(int i){
+ if(i>=INSERT)return "Audio insert "+to_string(i-INSERT+1);
+ if(i>=AMOUNT)return "Cable depth "+to_string(i-AMOUNT+1);
+ if(i>=CABLE)return "Patch input "+to_string(i-CABLE+1);
  if(i<B)return string(names[i/12])+" "+labels[i%12];
  if(i<GRID)return i-B<int(size(globals))?globals[i-B]:"Reserved";
  return string(1,char('A'+(i-GRID)/(N*16)))+" "+names[(i-GRID)/16%N]+" "+to_string(i%16+1);
@@ -58,7 +64,7 @@ struct Unit final:Component,Processor,Editor,Context {
  if(!s)return 1;
  auto rd=[&](void*x,int n){I a=0;return !s->read(x,n,&a)&&a==n;};
  U magic=0;Patch q;Clip fresh[16];
- if(!rd(&magic,4)||magic!=0x544b5301||!rd(q.p,sizeof(q.p)))return 1;
+ if(!rd(&magic,4)||(magic!=0x544b5301&&magic!=0x544b5302)||!rd(q.p,magic==0x544b5301?CABLE*sizeof(float):sizeof(q.p)))return 1;
  for(float x:q.p)if(!isfinite(x)||x<0||x>1)return 1;
  for(auto&c:fresh){int rate=0,n=0;if(!rd(&rate,4)||!rd(&n,4)||n<0||n>4000000)return 1;
  if(n){if(rate<8000||rate>192000)return 1;c=make_shared<Sample>();c->rate=rate;c->data.resize(n);if(!rd(c->data.data(),n*4))return 1;
@@ -67,7 +73,7 @@ struct Unit final:Component,Processor,Editor,Context {
  for(int i=0;i<16;i++)atomic_store(&samples[i],fresh[i]);version++;return 0;}
  I save(Stream*s)override{
  if(!s)return 1;auto wr=[&](void*x,int n){I a=0;return !s->write(x,n,&a)&&a==n;};
- U magic=0x544b5301;Patch q;for(int i=0;i<COUNT;i++)q.p[i]=values[i];
+ U magic=0x544b5302;Patch q;for(int i=0;i<COUNT;i++)q.p[i]=values[i];
  if(!wr(&magic,4)||!wr(q.p,sizeof(q.p)))return 1;
  for(auto&c:samples){auto a=atomic_load(&c);int rate=a?a->rate:0,n=a?int(a->data.size()):0;
  if(!wr(&rate,4)||!wr(&n,4)||(n&&!wr(a->data.data(),n*4)))return 1;}return 0;}
@@ -83,6 +89,7 @@ struct Unit final:Component,Processor,Editor,Context {
  auto csr=_mm_getcsr();_mm_setcsr(csr|0x8040);
  int ver=version.load();if(seen!=ver){for(int i=0;i<16;i++)e.clips[i]=atomic_load(&samples[i]);seen=ver;}
  for(int i=0;i<COUNT;i++)e.p[i]=values[i].load(memory_order_relaxed);
+ e.configure();
  int mode=pick(e.p[Mode],2);auto tm=d.time;bool run=mode==1||(!mode&&tm&&(tm->flags&2));
  e.tempo=round(60+160*e.p[Tempo]);
  if(!mode&&tm){
@@ -128,7 +135,7 @@ struct Catalog final:Factory {
  I company(Company*c)override{if(!c)return 1;*c={"byte","https://github.com/dysk0net/teksys","",0};return 0;}
  I count()override{return 1;}
  I describe(I i,Class*c)override{if(i||!c)return 1;*c={cid,0x7fffffff,"Audio Module Class","TekSys"};return 0;}
- I describe2(I i,Class2*c)override{if(!c||describe(i,&c->item))return 1;c->flags=0;strcpy(c->sub,"Instrument|Drum|Synth");strcpy(c->vendor,"byte");strcpy(c->version,"0.1.0");strcpy(c->sdk,"VST 3.7");return 0;}
+ I describe2(I i,Class2*c)override{if(!c||describe(i,&c->item))return 1;c->flags=0;strcpy(c->sub,"Instrument|Drum|Synth");strcpy(c->vendor,"byte");strcpy(c->version,"0.2.0");strcpy(c->sdk,"VST 3.7");return 0;}
  I make(ID c,ID a,void**o)override{if(!o)return E_POINTER;*o=nullptr;if(!eq(c,cid))return E_NOINTERFACE;auto u=new Unit;auto r=u->query(a,o);u->drop();return r;}
 };
 static Catalog catalog;

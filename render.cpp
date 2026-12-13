@@ -2,6 +2,53 @@
 #include <cassert>
 #include <chrono>
 int main(){
+ // Two identical two-bar passes, first dry rack, then the Example patch.
+ {
+ FILE* f=fopen("TekSys-Patch-AB.wav","wb");assert(f);
+ const int frames=360000;
+ auto put=[&](unsigned n,int bytes=4){fwrite(&n,bytes,1,f);};
+ fwrite("RIFF",1,4,f);put(36+frames*4);fwrite("WAVEfmt ",1,8,f);
+ put(16);put(1,2);put(2,2);put(48000);put(192000);put(4,2);put(16,2);
+ fwrite("data",1,4,f);put(frames*4);
+ for(int pass=0;pass<2;pass++){
+ Engine test;
+ if(pass){
+ test.p[CABLE+AUDIO]=connection(AUDIO,SOUND);
+ test.p[CABLE+AUDIO+2]=connection(AUDIO+2,SOUND+N);
+ test.p[CABLE+TONE+16]=connection(TONE+16,MODOUT);
+ test.p[CABLE+5]=connection(5,1);
+ }
+ test.setup(48000);test.tempo=128;
+ for(int i=0;i<frames/2;i++){
+ float l,r;test.frame(l,r,true);
+ for(float x:{l,r}){assert(isfinite(x));put(int(x*32767*min(1.,(frames/2-i)/800.)),2);}
+ }
+ }
+ fclose(f);
+ }
+ // Compare identical instruments, then isolate each signal class.
+ for(int test=0;test<8;test++){
+ Engine dry,wet;
+ int dst[]={5,N+5,PITCH,DECAY,TONE+16,AUDIO,AUDIO+2,AUDIO+5};
+ int src[]={1,17,MODOUT,MODOUT+4,MODOUT,SOUND,SOUND,SOUND};
+ int d=dst[test],s=src[test];
+ wet.p[CABLE+d]=connection(d,s);
+ if(test==1){dry.p[cell(0,5,0)]=wet.p[cell(0,5,0)]=.5f;}
+ dry.setup(48000);wet.setup(48000);double delta=0;
+ for(int j=0;j<42000;j++){
+ float a,b,c,diff;dry.frame(a,b,true);wet.frame(c,diff,true);
+ delta+=abs(a-c)+abs(b-diff);
+ }
+ printf("Patch test %d difference %.4f\n",test,delta);assert(delta>.01&&isfinite(delta));
+ }
+ for(int d=0;d<INPUTS;d++)for(int i=0;i<sourceCount(d);i++){
+ int s=firstSource(d)+i;assert(decodeWire(d,connection(d,s))==s);
+ }
+ // At zero cable gain, insert must silence the kick. Unplugging restores it.
+ Engine ins;ins.p[CABLE+AUDIO]=connection(AUDIO,SOUND);ins.p[AMOUNT+AUDIO]=.5;
+ ins.p[INSERT]=1;ins.setup(48000);ins.hit(0,1);
+ for(int j=0;j<500;j++){float a,b;ins.frame(a,b,false);assert(a==0&&b==0);}
+ ins.p[CABLE+AUDIO]=0;ins.configure();float a,b;ins.frame(a,b,false);assert(abs(a)>.001);
  Engine e;e.setup(48000);e.tempo=134;
  FILE*f=fopen("TekSys-demo.wav","wb");int frames=round(48000*60*32/e.tempo)+96000;
  auto put=[&](unsigned v,int n=4){fwrite(&v,n,1,f);};

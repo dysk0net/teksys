@@ -24,5 +24,8 @@ jobs:
           path: |
             TekSys.vst3
             TekSys-demo.wav
+            TekSys-Patch-AB.wav
+            panel.png
+            patch.png
             README.md
           if-no-files-found: error

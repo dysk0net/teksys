@@ -38,6 +38,29 @@ int main(){
  fwrite(&bh,1,14,file);fwrite(&a,1,40,file);fwrite(bits,1,bh.bfSize-54,file);fclose(file);
  auto click=[&](int x,int y){SendMessage(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));SendMessage(child,WM_LBUTTONUP,0,MAKELPARAM(x,y));};
  assert(g->get(GRID)==1);click(1024,350);assert(g->get(GRID)==0);click(337,25);assert(g->get(Mode)==.5);
+ auto draw=[&](){SendMessage(child,WM_PRINTCLIENT,(WPARAM)dc,0);GdiFlush();};
+ auto wire=[&](int d){return decodeWire(d,g->get(CABLE+d));};
+ click(206,25);draw();
+ // Drag kick audio to Drive A. Attempt to connect a trigger to FX A.
+ SendMessage(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(340,295));
+ SendMessage(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(653,398));
+ SendMessage(child,WM_LBUTTONUP,0,MAKELPARAM(653,398));
+ assert(wire(AUDIO)==SOUND);
+ click(157,520);click(845,398);assert(wire(AUDIO+2)==-1);
+ click(18,320);SendMessage(child,WM_RBUTTONDOWN,0,MAKELPARAM(653,398));assert(wire(AUDIO)==-1);
+ click(59,648);draw();
+ assert(wire(AUDIO)==SOUND&&wire(AUDIO+2)==SOUND+N&&wire(TONE+16)==MODOUT&&wire(5)==1);
+ file=fopen("patch.bmp","wb");fwrite(&bh,1,14,file);fwrite(&a,1,40,file);fwrite(bits,1,bh.bfSize-54,file);fclose(file);
+ assert(g->get(INSERT)==0);click(653,398);draw();click(1000,620);assert(g->get(INSERT)==1);
+ Memory cords;assert(!u->save(&cords));
+ SendMessage(child,WM_RBUTTONDOWN,0,MAKELPARAM(653,398));assert(wire(AUDIO)==-1);
+ assert(g->get(INSERT)==0);assert(!u->restore(&cords));assert(wire(AUDIO)==SOUND&&g->get(INSERT)==1);
+ // Simulate a v0.1 project by removing the new parameter block.
+ state.pos=0;state.b[0]=1;state.b.erase(state.b.begin()+4+4*CABLE,state.b.begin()+4+4*COUNT);
+ assert(!u->restore(&state));for(int i=0;i<INPUTS;i++)assert(wire(i)==-1);
+ assert(g->get(GRID)==1);
+ click(206,25);draw();
+ puts("Patch drag, type rejection, removal, example, recall and legacy state passed");
  SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);
  view->remove();view->drop();DestroyWindow(h);
  g->drop();p->drop();u->end();u->drop();f->drop();((bool(*)())GetProcAddress(lib,"ExitDll"))();FreeLibrary(lib);

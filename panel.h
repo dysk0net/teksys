@@ -34,7 +34,7 @@ struct Panel final:View{
  I platform(const char*s)override{return !s||strcmp(s,"HWND")?1:0;}
  I attach(void*parent,const char*s)override{
  if(platform(s)||!parent||win)return 1;
- WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.lpszClassName=L"TekSys_Rack_0_1";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.style=CS_DBLCLKS;
+ WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.lpszClassName=L"TekSys_Rack_0_2";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.style=CS_DBLCLKS;
  RegisterClassW(&wc);
  win=CreateWindowExW(0,wc.lpszClassName,L"TekSys",WS_VISIBLE|WS_CHILD,0,0,WIDTH,HEIGHT,(HWND)parent,nullptr,instance,this);
  if(win)SetTimer(win,1,48,nullptr);return !win;}
@@ -70,18 +70,20 @@ struct Panel final:View{
  auto c=readWave(file);if(!c){MessageBoxW(win,L"Use mono or stereo WAV, 16/24/32-bit PCM or 32-bit float, up to 4 million frames.",L"Cannot load sample",MB_OK);return;}
  atomic_store(&u->samples[i],c);u->version++;selected=i;u->pad=selected;u->edit(i*12+11,0);}
  }
+ #include "patchbay.h"
  void paint(){
  areas.clear();SetBkMode(dc,TRANSPARENT);SelectObject(dc,GetStockObject(NULL_PEN));SelectObject(dc,GetStockObject(DC_BRUSH));
  box(0,0,WIDTH,HEIGHT,ink);
  for(int i=0;i<4;i++)box(16+8*i,15+abs(i-1)*4,5,27-abs(i-1)*8,i<2?orange:ice);
- txt(53,6,112,42,"TEKSYS",textcol,3);txt(167,12,70,32,"by byte",muted,1);
+ txt(53,6,112,42,"TEKSYS",textcol,3);btn(170,13,82,29,patchPage?"RACK":"PATCH",-1,patchPage?orange:key,500);
  int b=pick(u->get(Bank),3),mode=pick(u->get(Mode),2);
  for(int i=0;i<3;i++)btn(267+i*60,13,56,29,label(Mode,i*.5),Mode,i==mode?ice:key,10+i);
  txt(458,11,102,32,to_string(mode?int(60+160*u->get(Tempo)+.5):u->bpm.load())+" BPM",textcol,2);hitbox(458,11,102,32,Tempo);
  txt(579,11,74,32,"PATTERN",muted);
  for(int i=0;i<4;i++)btn(658+39*i,13,34,29,string(1,'A'+i),Bank,i==b?orange:key,20+i);
- txt(833,11,244,32,hint.empty()?"Drag knobs  /  Double-click to reset":hint,ice,1);
+ txt(833,11,244,32,patchPage?"PATCH BAY   /   by byte":hint.empty()?"Drag knobs  /  Double-click to reset":hint,ice,1);
  for(int i=0;i<16;i++)box(1085+6*i,20,4,15,u->peak*16>i?(i>13?orange:ice):key);
+ if(patchPage){patchPaint();return;}
  int y=55;
  module(9,y,148,"SAMPLE PAIR",orange);
  for(int j=0;j<2;j++){
@@ -158,6 +160,7 @@ struct Panel final:View{
  txt(280,651,903,32,"HOST follows DAW   /   RUN uses internal BPM   /   MIDI disables pattern   /   Shift-drag for precision   /   Right-click WAV to unload",muted);
  }
  void click(Area a,int y,bool right,bool twice){
+ if(patchAction(a.action))return;
  int p=a.param,j=a.action;
  if(j>=100&&j<117){selected=j-100;if(right)u->edit(selected*12+10,!u->get(selected*12+10));else u->pad=selected;return;}
  if(j==400){
@@ -189,6 +192,7 @@ struct Panel final:View{
  if(msg==WM_NCCREATE){z=(Panel*)((CREATESTRUCTW*)b)->lpCreateParams;SetWindowLongPtrW(w,GWLP_USERDATA,(LONG_PTR)z);z->win=w;}
  if(!z)return DefWindowProcW(w,msg,a,b);
  int x=GET_X_LPARAM(b),y=GET_Y_LPARAM(b);
+ if(z->patchPage&&z->drag<0&&z->patchMouse(msg,x,y))return 0;
  switch(msg){
  case WM_ERASEBKGND:return 1;
  case WM_TIMER:{
@@ -203,10 +207,10 @@ struct Panel final:View{
  case WM_MOUSEMOVE:if(z->drag>=0){
  int p=z->drag,dy=z->origin-y;
  float val=z->startVal+dy/(a&MK_SHIFT?900.f:155.f);
- if(p>=GRID){if(abs(dy)<4&&!z->moved)return 0;z->moved=true;int n=pick(z->startVal,50);val=(clamp((n?(n-1)%25+1:6)+dy/6,1,25)+(n>25?25:0))/50.f;}
+ if(p>=GRID&&p<CABLE){if(abs(dy)<4&&!z->moved)return 0;z->moved=true;int n=pick(z->startVal,50);val=(clamp((n?(n-1)%25+1:6)+dy/6,1,25)+(n>25?25:0))/50.f;}
  z->u->edit(p,val);z->hint=title(p)+"   "+label(p,z->u->get(p));InvalidateRect(w,nullptr,FALSE);}return 0;
- case WM_LBUTTONUP:if(z->drag>=0){if(z->drag>=GRID&&!z->moved)z->u->edit(z->drag,z->startVal?0:.12);z->drag=-1;ReleaseCapture();}return 0;
- case WM_CAPTURECHANGED:z->drag=-1;return 0;
+ case WM_LBUTTONUP:if(z->drag>=0){if(z->drag>=GRID&&z->drag<CABLE&&!z->moved)z->u->edit(z->drag,z->startVal?0:.12);z->drag=-1;ReleaseCapture();}return 0;
+ case WM_CAPTURECHANGED:z->pressed=-1;z->drag=-1;return 0;
  case WM_NCDESTROY:z->win=nullptr;SetWindowLongPtrW(w,GWLP_USERDATA,0);break;}
  return DefWindowProcW(w,msg,a,b);
  }
