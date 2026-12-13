@@ -1,0 +1,6 @@
+*.exe
+*.o
+*.dll
+*.vst3
+*.wav
+build/
