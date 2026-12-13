@@ -1,0 +1,28 @@
+name: TekSys Windows VST3
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+      - name: Build and test
+        shell: msys2 {0}
+        run: bash build.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TekSys-Windows-x64
+          path: |
+            TekSys.vst3
+            TekSys-demo.wav
+            README.md
+          if-no-files-found: error
